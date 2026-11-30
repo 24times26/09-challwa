@@ -1,24 +1,166 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de-CH">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Challwa · Tür 9</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Challwa · Tür 9 · 24times26</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f172a; color: #e2e8f0;
-         font-family: system-ui, -apple-system, sans-serif; text-align: center; padding: 24px; box-sizing: border-box; }
-  .logo { font-size: 72px; }
-  h1 { margin: 8px 0; }
-  p { max-width: 32rem; line-height: 1.5; color: #94a3b8; }
-  a { color: #fbbf24; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#03121f;
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #label { position:fixed; top:12px; left:0; right:0; text-align:center; color:rgba(226,232,240,.75);
+    font-size:14px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; pointer-events:none; z-index:2; }
 </style>
 </head>
 <body>
-<main>
-  <div class="logo">🐟</div>
-  <h1>Challwa</h1>
-  <p>Ein Koi-Schwarm folgt deinem Finger, das Licht folgt der Tageszeit.</p>
-  <p>Tür 9 öffnet am 9. Dezember. · <a href="https://github.com/24times26/mng-overview">24times26</a></p>
-</main>
+<canvas id="cv"></canvas>
+<div id="label">Challwa · der Schwarm folgt deinem Finger</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1;
+  let koi = [], ripples = [], finger = null, t0 = performance.now();
+
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize); resize();
+
+  const COLORS = [['#f97316', '#fff7ed'], ['#ef4444', '#fef2f2'], ['#facc15', '#fefce8'],
+    ['#fb923c', '#fff'], ['#f43f5e', '#fff1f2'], ['#fb923c', '#ffedd5'], ['#ef4444', '#fff'], ['#facc15', '#fff']];
+  for (let i = 0; i < 8; i++) {
+    koi.push({
+      x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0,
+      size: 14 + Math.random() * 10, dir: Math.random() * 6.28,
+      c: COLORS[i % COLORS.length], wag: Math.random() * 6.28
+    });
+  }
+
+  function skyColor() {
+    // Licht folgt der Tageszeit
+    const h = new Date().getHours() + new Date().getMinutes() / 60;
+    const t = (h - 6) / 14; // 6h -> 20h
+    const day = Math.max(0, Math.min(1, t));
+    const lerp = (a, b) => a + (b - a) * day;
+    return { r: Math.round(lerp(6, 30)), g: Math.round(lerp(20, 60)), b: Math.round(lerp(38, 110)), day };
+  }
+
+  function update(dt) {
+    for (const k of koi) {
+      let ax = 0, ay = 0;
+      // Schwarm: Kohäsion, Separation, Ausrichtung
+      let cx = 0, cy = 0, n = 0, avx = 0, avy = 0;
+      for (const o of koi) {
+        if (o === k) continue;
+        cx += o.x; cy += o.y; avx += o.vx; avy += o.vy; n++;
+        const d = Math.hypot(k.x - o.x, k.y - o.y);
+        if (d < 60 && d > 0.01) { ax += (k.x - o.x) / d * 0.6; ay += (k.y - o.y) / d * 0.6; }
+      }
+      if (n) {
+        ax += (cx / n - k.x) * 0.004; ay += (cy / n - k.y) * 0.004;
+        ax += (avx / n - k.vx) * 0.05; ay += (avy / n - k.vy) * 0.05;
+      }
+      // Finger anziehen
+      if (finger) {
+        const d = Math.hypot(finger.x - k.x, finger.y - k.y) || 1;
+        const pull = Math.min(1, 160 / (d + 40));
+        ax += (finger.x - k.x) / d * 0.08 * pull;
+        ay += (finger.y - k.y) / d * 0.08 * pull;
+      } else {
+        ax += Math.cos(k.wag * 0.3) * 0.01; ay += Math.sin(k.wag * 0.23) * 0.01;
+      }
+      k.vx = (k.vx + ax * dt) * 0.96; k.vy = (k.vy + ay * dt) * 0.96;
+      const sp = Math.hypot(k.vx, k.vy), max = 2.4;
+      if (sp > max) { k.vx = k.vx / sp * max; k.vy = k.vy / sp * max; }
+      k.x += k.vx * dt * 0.06 * 16; k.y += k.vy * dt * 0.06 * 16;
+      k.wag += dt * 6;
+      if (k.x < 20) k.x = 20; if (k.x > W - 20) k.x = W - 20;
+      if (k.y < 20) k.y = 20; if (k.y > H - 20) k.y = H - 20;
+      if (sp > 0.05) k.dir = Math.atan2(k.vy, k.vx);
+    }
+    ripples = ripples.filter(r => r.a > 0.02);
+    for (const r of ripples) { r.r += dt * 0.09; r.a *= Math.pow(0.4, dt); }
+  }
+
+  function drawKoi(k) {
+    ctx.save();
+    ctx.translate(k.x, k.y);
+    ctx.rotate(k.dir);
+    const s = k.size, wag = Math.sin(k.wag) * 0.35;
+    // Schwanz (Bézier)
+    ctx.fillStyle = k.c[0];
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.8, 0);
+    ctx.bezierCurveTo(-s * 1.5, -s * 0.7 + wag * s, -s * 2.0, -s * 0.3 + wag * s, -s * 2.2, wag * s * 0.5);
+    ctx.bezierCurveTo(-s * 2.0, s * 0.5 + wag * s, -s * 1.5, s * 0.7 + wag * s, -s * 0.8, 0);
+    ctx.fill();
+    // Körper
+    ctx.beginPath();
+    ctx.ellipse(0, 0, s * 1.1, s * 0.55, 0, 0, 6.29);
+    ctx.fillStyle = k.c[0]; ctx.fill();
+    // weisser Fleck
+    ctx.beginPath();
+    ctx.ellipse(s * 0.3, -s * 0.1, s * 0.35, s * 0.22, 0, 0, 6.29);
+    ctx.fillStyle = k.c[1]; ctx.fill();
+    // Flossen
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath(); ctx.ellipse(-s * 0.2, -s * 0.6, s * 0.4, s * 0.18, -0.5, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-s * 0.2, s * 0.6, s * 0.4, s * 0.18, 0.5, 0, 6.29); ctx.fill();
+    ctx.globalAlpha = 1;
+    // Auge
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(s * 0.65, -s * 0.15, s * 0.09, 0, 6.29); ctx.fill();
+    ctx.restore();
+  }
+
+  function draw() {
+    const sky = skyColor();
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, 'rgb(' + Math.round(sky.r * 0.4) + ',' + Math.round(sky.g * 0.5) + ',' + Math.round(sky.b * 0.6) + ')');
+    g.addColorStop(1, 'rgb(' + sky.r + ',' + sky.g + ',' + sky.b + ')');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // Lichtfleck (Sonne/Mond)
+    const h = new Date().getHours();
+    const lx = W * (0.2 + 0.6 * ((h + 12) % 24) / 24), ly = H * 0.16;
+    const lg = ctx.createRadialGradient(lx, ly, 4, lx, ly, 90);
+    const warm = sky.day > 0.5;
+    lg.addColorStop(0, warm ? 'rgba(255,236,170,.9)' : 'rgba(226,232,240,.8)');
+    lg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 90, 0, 6.29); ctx.fill();
+    // Ripples
+    for (const r of ripples) {
+      ctx.strokeStyle = 'rgba(255,255,255,' + (r.a * 0.5) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 6.29); ctx.stroke();
+    }
+    // leichter Teichgrund
+    ctx.fillStyle = 'rgba(2,6,23,.25)';
+    ctx.beginPath(); ctx.ellipse(W / 2, H * 0.75, W * 0.55, H * 0.3, 0, 0, 6.29); ctx.fill();
+    for (const k of koi) drawKoi(k);
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function ptr(e) {
+    const r = cv.getBoundingClientRect();
+    finger = { x: e.clientX - r.left, y: e.clientY - r.top };
+    ripples.push({ x: finger.x, y: finger.y, r: 6, a: 1 });
+  }
+  cv.addEventListener('pointerdown', ptr);
+  cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') ptr(e); });
+  cv.addEventListener('pointerup', () => { finger = null; });
+  cv.addEventListener('pointercancel', () => { finger = null; });
+})();
+</script>
 </body>
 </html>

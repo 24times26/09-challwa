@@ -6,10 +6,10 @@
 
 ## MVP / PoC
 
-- [ ] Teich-Canvas mit 8 Koi aus Kreisen und Bézierkurven
-- [ ] Schwarmverhalten, Fische folgen dem Finger
-- [ ] Ripples beim Tippen
-- [ ] Lichtfarbe nach Uhrzeit
+- [x] Teich-Canvas mit 8 Koi aus Kreisen und Bézierkurven
+- [x] Schwarmverhalten, Fische folgen dem Finger
+- [x] Ripples beim Tippen
+- [x] Lichtfarbe nach Uhrzeit
 
 **Fertig, wenn** Ruhige, flüssige Animation am Handy.
 
@@ -34,8 +34,8 @@ Den Inhalt von [`PROMPT.md`](PROMPT.md) in Claude, ChatGPT oder ein anderes Mode
 
 ## Log
 
-- Modell(e):
-- Aktive Prompting-Zeit:
-- Von Hand korrigiert:
-- Bester Prompt:
+- Modell(e): Vibe Code (mistral-large-4-0), umgesetzt auf Basis von PROMPT.md
+- Aktive Prompting-Zeit: 1 Session
+- Von Hand korrigiert: nein
+- Bester Prompt: PROMPT.md unverändert
 - Link: https://24times26.github.io/09-challwa/
