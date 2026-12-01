@@ -2,7 +2,7 @@
 <html lang="de-CH">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Challwa · Tür 9 · 24times26</title>
 <style>
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -12,19 +12,38 @@
   #label { position:fixed; top:12px; left:0; right:0; text-align:center; color:rgba(226,232,240,.75);
     font-size:14px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; pointer-events:none; z-index:2; }
 </style>
+<style>
+#controls { position:fixed; bottom:max(.75rem,env(safe-area-inset-bottom)); left:max(.75rem,env(safe-area-inset-left)); right:max(.75rem,env(safe-area-inset-right)); display:flex; align-items:end; justify-content:space-between; gap:.5rem; pointer-events:none; }
+#label { position:static; text-transform:none; letter-spacing:normal; background:#042334; color:#e9faff; padding:.65rem .8rem; border-radius:12px; margin:0; font-size:.78rem; }
+#quiet { pointer-events:auto; border-radius:22px; border:1px solid #83acbb; background:#042334; color:#e9faff; font:inherit; font-size:.8rem; padding:0 .8rem; }
+#quiet[aria-pressed=true] { background:#a6ded8; color:#082a2f; }
+#quiet:active { transform:scale(.97); }
+</style>
+<style>
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+button:where(:not([disabled])) { min-height: 44px; min-width: 44px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+</style>
 </head>
 <body>
 <canvas id="cv"></canvas>
-<div id="label">Challwa · der Schwarm folgt deinem Finger</div>
+<aside id="controls">
+  <p id="label">Tippe aufs Wasser und führe die Koi.</p>
+  <button id="quiet" aria-pressed="false">Ruhemodus</button>
+</aside>
 <script>
 (() => {
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
   let W = 0, H = 0, dpr = 1;
-  let koi = [], ripples = [], finger = null, t0 = performance.now();
+  let koi = [], ripples = [], finger = null, pointer = null, lastRipple = 0, background = null;
+  let quiet = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    W = window.innerWidth; H = window.innerHeight;
+    const prevW = W, prevH = H;
+    W = cv.clientWidth; H = cv.clientHeight;
+    if (prevW && prevH) koi.forEach(k => { k.x *= W / prevW; k.y *= H / prevH; });
+    background = null;
     cv.width = W * dpr; cv.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -43,8 +62,7 @@
   function skyColor() {
     // Licht folgt der Tageszeit
     const h = new Date().getHours() + new Date().getMinutes() / 60;
-    const t = (h - 6) / 14; // 6h -> 20h
-    const day = Math.max(0, Math.min(1, t));
+    const day = Math.max(0, Math.sin((h - 6) / 14 * Math.PI)) * (h >= 6 && h <= 20 ? 1 : 0);
     const lerp = (a, b) => a + (b - a) * day;
     return { r: Math.round(lerp(6, 30)), g: Math.round(lerp(20, 60)), b: Math.round(lerp(38, 110)), day };
   }
@@ -76,14 +94,15 @@
       k.vx = (k.vx + ax * dt) * 0.96; k.vy = (k.vy + ay * dt) * 0.96;
       const sp = Math.hypot(k.vx, k.vy), max = 2.4;
       if (sp > max) { k.vx = k.vx / sp * max; k.vy = k.vy / sp * max; }
-      k.x += k.vx * dt * 0.06 * 16; k.y += k.vy * dt * 0.06 * 16;
-      k.wag += dt * 6;
+      const speed = quiet ? 26 : 60;
+      k.x += k.vx * dt * speed; k.y += k.vy * dt * speed;
+      k.wag += dt * (quiet ? 2 : 6);
       if (k.x < 20) k.x = 20; if (k.x > W - 20) k.x = W - 20;
       if (k.y < 20) k.y = 20; if (k.y > H - 20) k.y = H - 20;
       if (sp > 0.05) k.dir = Math.atan2(k.vy, k.vx);
     }
     ripples = ripples.filter(r => r.a > 0.02);
-    for (const r of ripples) { r.r += dt * 0.09; r.a *= Math.pow(0.4, dt); }
+    for (const r of ripples) { r.r += dt * 46; r.a *= Math.pow(0.4, dt); }
   }
 
   function drawKoi(k) {
@@ -117,20 +136,31 @@
     ctx.restore();
   }
 
-  function draw() {
+  const backdrop = document.createElement('canvas');
+  const water = backdrop.getContext('2d');
+  function drawWater(minute) {
+    backdrop.width = Math.ceil(W);
+    backdrop.height = Math.ceil(H);
     const sky = skyColor();
-    const g = ctx.createLinearGradient(0, 0, 0, H);
+    const g = water.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, 'rgb(' + Math.round(sky.r * 0.4) + ',' + Math.round(sky.g * 0.5) + ',' + Math.round(sky.b * 0.6) + ')');
     g.addColorStop(1, 'rgb(' + sky.r + ',' + sky.g + ',' + sky.b + ')');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // Lichtfleck (Sonne/Mond)
+    water.fillStyle = g; water.fillRect(0, 0, W, H);
+    // Lichtreflex auf der Wasseroberfläche
     const h = new Date().getHours();
     const lx = W * (0.2 + 0.6 * ((h + 12) % 24) / 24), ly = H * 0.16;
-    const lg = ctx.createRadialGradient(lx, ly, 4, lx, ly, 90);
+    const lg = water.createRadialGradient(lx, ly, 4, lx, ly, 90);
     const warm = sky.day > 0.5;
     lg.addColorStop(0, warm ? 'rgba(255,236,170,.9)' : 'rgba(226,232,240,.8)');
     lg.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 90, 0, 6.29); ctx.fill();
+    water.fillStyle = lg; water.beginPath(); water.arc(lx, ly, 90, 0, 6.29); water.fill();
+    background = minute;
+  }
+  function draw() {
+    if (!W || !H) return;
+    const minute = Math.floor(Date.now() / 60000);
+    if (background !== minute) drawWater(minute);
+    ctx.drawImage(backdrop, 0, 0, W, H);
     // Ripples
     for (const r of ripples) {
       ctx.strokeStyle = 'rgba(255,255,255,' + (r.a * 0.5) + ')';
@@ -151,15 +181,34 @@
   }
   requestAnimationFrame(loop);
 
-  function ptr(e) {
-    const r = cv.getBoundingClientRect();
-    finger = { x: e.clientX - r.left, y: e.clientY - r.top };
-    ripples.push({ x: finger.x, y: finger.y, r: 6, a: 1 });
+  const quietButton = document.getElementById('quiet');
+  const label = document.getElementById('label');
+  quietButton.setAttribute('aria-pressed', String(quiet));
+  label.hidden = quiet;
+  quietButton.addEventListener('click', () => {
+    quiet = !quiet;
+    label.hidden = quiet;
+    quietButton.setAttribute('aria-pressed', String(quiet));
+  });
+  function move(e) {
+    const box = cv.getBoundingClientRect();
+    finger = { x: e.clientX - box.left, y: e.clientY - box.top };
+    if (e.type === 'pointerdown' || (!quiet && e.timeStamp - lastRipple >= 110)) {
+      lastRipple = e.timeStamp;
+      ripples.push({ ...finger, r: 6, a: 1 });
+      if (ripples.length > 16) ripples.shift();
+    }
   }
-  cv.addEventListener('pointerdown', ptr);
-  cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') ptr(e); });
-  cv.addEventListener('pointerup', () => { finger = null; });
-  cv.addEventListener('pointercancel', () => { finger = null; });
+  cv.addEventListener('pointerdown', e => {
+    if (pointer !== null) return;
+    pointer = e.pointerId;
+    cv.setPointerCapture(pointer);
+    move(e);
+  });
+  cv.addEventListener('pointermove', e => { if (e.pointerId === pointer) move(e); });
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) {
+    cv.addEventListener(event, e => { if (e.pointerId === pointer) { pointer = null; finger = null; } });
+  }
 })();
 </script>
 </body>
